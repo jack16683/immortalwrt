@@ -163,11 +163,32 @@ jobs:
           done < <(find "$target_dir" -maxdepth 1 -type f -print0)
           cp -v source/build-metadata/* "$output_dir/"
 
-          for format in '*.img.gz' '*.qcow2' '*.qcow2.gz' '*.vmdk' '*.vmdk.gz'; do
-            if ! find "$output_dir" -maxdepth 1 -type f -name "$format" -print -quit | grep -q .; then
-              echo "error: expected x86_64 image format was not produced: $format" >&2
+          # Keep the upstream VM images and provide the historical gzip filenames.
+          # Check each boot/format pair separately; a squashfs image is not a substitute.
+          for boot in '' -efi; do
+            stem="$output_dir/immortalwrt-x86-64-generic-ext4-combined${boot}"
+            if [[ ! -s "$stem.img.gz" ]]; then
+              echo "error: missing or empty ext4 disk image: $stem.img.gz" >&2
               exit 1
             fi
+            for format in qcow2 vmdk; do
+              raw="$stem.$format"
+              compressed="$raw.gz"
+              if [[ -s "$raw" ]]; then
+                if [[ ! -e "$compressed" ]]; then
+                  gzip -n -c -- "$raw" > "$compressed"
+                fi
+              elif [[ ! -e "$raw" && -s "$compressed" ]]; then
+                gzip -dc -- "$compressed" > "$raw"
+              else
+                echo "error: missing or empty ext4 VM image: $raw (or $compressed)" >&2
+                exit 1
+              fi
+              if [[ ! -s "$raw" ]] || ! gzip -dc -- "$compressed" | cmp -s -- "$raw" -; then
+                echo "error: gzip copy does not match ext4 VM image: $compressed" >&2
+                exit 1
+              fi
+            done
           done
           (
             cd "$output_dir"
