@@ -1,0 +1,22 @@
+name: Actions smoke test
+on:
+  push:
+    branches: [actions-smoke-20261215]
+    paths: [.github/workflows/actions-smoke.yml]
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check hosted runner
+        run: |
+          uname -sm
+          echo 'runner ok' | tee smoke.txt
+      - name: Check artifact upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke
+          path: smoke.txt
+          if-no-files-found: error
+          retention-days: 1
